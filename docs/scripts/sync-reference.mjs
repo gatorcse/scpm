@@ -231,6 +231,7 @@ function parseRootSubcommands(helpText) {
 const CLI_PAGES = [
   { file: 'cli/init.md', marker: 'CLI:init', calls: [['init']] },
   { file: 'cli/convert.md', marker: 'CLI:convert', calls: [['convert'], ['convert', 'workspace']] },
+  { file: 'cli/import.md', marker: 'CLI:import', calls: [['import'], ['import', 'sbt']] },
   { file: 'cli/ls.md', marker: 'CLI:ls', calls: [['ls']] },
   { file: 'cli/config.md', marker: 'CLI:config', calls: [['config'], ['config', 'explain']] },
   { file: 'cli/graph.md', marker: 'CLI:graph', calls: [['graph']] },

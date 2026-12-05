@@ -78,7 +78,7 @@ Kill the riskiest assumptions with throwaway code before committing to the archi
   - `scpm add|remove|update|outdated|dedupe`
   - `versionScheme` conflict checks
 - MCP write tools: `add_dependency`, `remove_dependency`, `update`, `outdated`.
-- `scpm import sbt` covering the common plugin mappings.
+- [x] `scpm import sbt` (`#48`): imports sbt 1.x/2.x multi-module layouts, cross-Scala variants, dependencies/scopes, `scalacOptions`/`javacOptions`, compiler plugins, repositories, overrides, catalogs, and common sbt plugin mappings, with warnings for unsupported custom settings/tasks.
 - Renovate preset (JSONata manager) plus a lock fix-up GitHub Action that works with the free hosted Renovate app (design §5.8).
 
 **Exit:** a team can use scpm instead of sbt for a working week without opening sbt.

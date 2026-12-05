@@ -4,6 +4,7 @@ mod compile;
 mod fetch;
 mod fixture_lock;
 mod ide;
+mod import;
 mod install;
 mod resolver;
 mod shared_daemon;

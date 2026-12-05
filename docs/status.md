@@ -8,7 +8,7 @@ Instead of silently ignoring unimplemented config keys, `scpm` validates them ag
 
 ### Workspaces & Configuration
 - Single-module `scpm.yaml` and multi-module `scpm-workspace.yaml` + `modules/*/scpm.yaml`
-- `scpm init` (single-module, `--workspace`, or add module inside existing workspace) and `scpm convert workspace`
+- `scpm init` (single-module, `--workspace`, or add module inside existing workspace), `scpm convert workspace`, and `scpm import sbt` (importing sbt 1.x/2.x multi-module builds, cross-Scala variants, dependencies/scopes, `scalacOptions`, compiler plugins, and plugin mappings)
 - Presets (`extends:` with depth-first merging and cycle detection) and `variants:` overlays
 - YAML `!replace` tag to override/reset merged lists or maps
 - Default `catalog:` and named `catalogs:`, workspace and module `boms:`, and exact `overrides:`
@@ -63,7 +63,7 @@ Instead of silently ignoring unimplemented config keys, `scpm` validates them ag
 - **Declarative per-module code generators (`generators:`)**: Out-of-process `run:` / `tool:` code generation with Rust input hashing, `.scpm/gen/` outputs, and IDE integration (`#51`)—replacing the legacy `tasks:`/`pipelines:`/`generatedSources:` placeholders.
 - **Worktrees (`scpm worktree add|prune`)**: Copy-on-write seeding of `.scpm/out/` and portable Zinc analysis (`#45`).
 - **Scala.js & Scala Native**: `platforms: [js, native]` are currently rejected at load time (`#46`).
-- **Interactive REPL & sbt import**: `scpm console` (`#47`) and `scpm import sbt` (`#48`).
+- **Interactive REPL**: `scpm console` (`#47`). (`scpm import sbt` `#48` has landed.)
 - **IDE session verification (`#49`)**: Real interactive GUI verification in IntelliJ IDEA (BSP import and `.idea/`), Metals v1 over BSP, and Metals v2 editor sessions (plus Metals `--watch` in `#93`).
 
 ### Phase 3 — Remote Compile Cache & Supply Chain

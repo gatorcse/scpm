@@ -56,6 +56,7 @@ export const sidebar: DefaultTheme.Sidebar = [
       { text: 'Overview & Exit Codes', link: '/cli/' },
       { text: 'scpm init', link: '/cli/init' },
       { text: 'scpm convert', link: '/cli/convert' },
+      { text: 'scpm import', link: '/cli/import' },
       { text: 'scpm ls', link: '/cli/ls' },
       { text: 'scpm config', link: '/cli/config' },
       { text: 'scpm graph', link: '/cli/graph' },

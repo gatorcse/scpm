@@ -24,6 +24,8 @@ enum Op {
     },
     /// A file removed, with its content.
     Removed(PathBuf, Vec<u8>),
+    /// An existing file overwritten, with its previous content.
+    Replaced(PathBuf, Vec<u8>),
 }
 
 #[derive(Default)]
@@ -56,6 +58,28 @@ impl Writer {
             fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e| io_error("write", path, e))?;
         self.ops.push(Op::Created(path.to_path_buf()));
         io::Write::write_all(&mut f, content.as_bytes()).map_err(|e| io_error("write", path, e))
+    }
+
+    /// Writes a new file, or replaces an existing regular file while recording its previous
+    /// content for [`Self::undo`]. Returns `true` when an existing file was replaced. Symlinks
+    /// are rejected so replacing a workspace path never follows a link outside the workspace.
+    pub fn write_or_replace(&mut self, path: &Path, content: &str) -> Result<bool, WriteError> {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                Err(WriteError(format!("{} is a symbolic link; refusing to overwrite", path.display())))
+            }
+            Ok(_) => {
+                let original = fs::read(path).map_err(|e| io_error("read", path, e))?;
+                self.ops.push(Op::Replaced(path.to_path_buf(), original));
+                fs::write(path, content.as_bytes()).map_err(|e| io_error("write", path, e))?;
+                Ok(true)
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.write(path, content)?;
+                Ok(false)
+            }
+            Err(e) => Err(io_error("stat", path, e)),
+        }
     }
 
     pub fn append(&mut self, path: &Path, original: &[u8], extra: &[u8]) -> Result<(), WriteError> {
@@ -103,6 +127,17 @@ impl Writer {
             .collect()
     }
 
+    /// The files appended to or replaced.
+    pub fn updated_files(&self) -> Vec<PathBuf> {
+        self.ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Appended(p, _) | Op::Replaced(p, _) => Some(p.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Takes back everything, newest first. Best effort: a directory that is no longer empty
     /// stays.
     pub fn undo(&mut self) {
@@ -114,7 +149,7 @@ impl Writer {
                 Op::Created(path) => {
                     let _ = fs::remove_file(&path);
                 }
-                Op::Appended(path, original) | Op::Removed(path, original) => {
+                Op::Appended(path, original) | Op::Removed(path, original) | Op::Replaced(path, original) => {
                     let _ = fs::write(path, original);
                 }
                 Op::Renamed { from, to } => {
@@ -162,5 +197,39 @@ mod tests {
         assert!(tmp.path().join("bar").is_dir() && tmp.path().join("foo").is_dir());
         w.undo();
         assert!(!tmp.path().join("bar").exists() && !tmp.path().join("foo").exists());
+    }
+
+    #[test]
+    fn write_or_replace_restores_overwritten_file_on_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let existing = tmp.path().join("scpm.yaml");
+        let fresh = tmp.path().join("nested/scpm.yaml");
+        fs::write(&existing, "original\n").unwrap();
+
+        let mut w = Writer::default();
+        assert!(w.write_or_replace(&existing, "replaced\n").unwrap());
+        assert!(!w.write_or_replace(&fresh, "created\n").unwrap());
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "replaced\n");
+        assert_eq!(fs::read_to_string(&fresh).unwrap(), "created\n");
+        assert_eq!(w.created_files(), std::slice::from_ref(&fresh));
+        assert_eq!(w.updated_files(), std::slice::from_ref(&existing));
+
+        w.undo();
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "original\n");
+        assert!(!fresh.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_or_replace_refuses_symlinks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outside = tmp.path().join("outside.txt");
+        let link = tmp.path().join("link.txt");
+        fs::write(&outside, "secret\n").unwrap();
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+
+        let mut w = Writer::default();
+        assert!(w.write_or_replace(&link, "clobbered\n").is_err());
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "secret\n");
     }
 }

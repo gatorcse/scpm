@@ -67,6 +67,11 @@ pub enum Command {
         #[command(subcommand)]
         to: ConvertTarget,
     },
+    /// Import an existing project from another build tool.
+    Import {
+        #[command(subcommand)]
+        from: ImportSource,
+    },
     /// List modules and their variants.
     Ls,
     /// Print the resolved configuration of modules or variants.
@@ -228,6 +233,31 @@ pub enum ConvertTarget {
         /// Where the module goes, relative to the root (default `modules/<name>`).
         #[arg(long, value_name = "DIR")]
         module_dir: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ImportSource {
+    /// Import an sbt project into `scpm-workspace.yaml` and per-module `scpm.yaml` files.
+    Sbt {
+        /// Overwrite existing `scpm-workspace.yaml` and `scpm.yaml` files.
+        #[arg(long)]
+        force: bool,
+        /// Show what would be generated and any warnings without writing files.
+        #[arg(long)]
+        dry_run: bool,
+        /// Inline every dependency version instead of creating a workspace `catalog:`.
+        #[arg(long)]
+        no_catalog: bool,
+        /// Path to the `sbt` executable (default: `sbt` from PATH).
+        #[arg(long, value_name = "PATH")]
+        sbt: Option<PathBuf>,
+        /// Import from a pre-exported JSON build description instead of running sbt.
+        #[arg(long, value_name = "FILE", conflicts_with = "sbt")]
+        from_export: Option<PathBuf>,
+        /// Also save the raw sbt build export JSON to this file.
+        #[arg(long, value_name = "FILE")]
+        write_export: Option<PathBuf>,
     },
 }
 
@@ -535,6 +565,27 @@ fn run(cli: Cli) -> Result<(), Failure> {
                 print_json(&report)?;
             } else {
                 print_convert(&report)?;
+            }
+            Ok(())
+        }
+        Command::Import { from: ImportSource::Sbt { force, dry_run, no_catalog, sbt, from_export, write_export } } => {
+            reject_filter(&cli.filter, "import")?;
+            let opts = crate::import::ImportOptions { force, dry_run, no_catalog, sbt, from_export, write_export };
+            let report = crate::import::import_sbt(&start, &opts).map_err(|e| {
+                let message = e.to_string();
+                match e {
+                    crate::import::ImportError::Invalid(d) => {
+                        eprintln!("error: {message}");
+                        Failure::Config(d)
+                    }
+                    crate::import::ImportError::Io(_) | crate::import::ImportError::Sbt(_) => Failure::Command(message),
+                    crate::import::ImportError::Usage(_) => Failure::Usage(message),
+                }
+            })?;
+            if cli.json {
+                print_json(&report)?;
+            } else {
+                print_import(&report)?;
             }
             Ok(())
         }
@@ -1707,6 +1758,60 @@ fn print_convert(report: &crate::convert::ConvertReport) -> io::Result<()> {
         )?,
     }
     Ok(())
+}
+
+fn reject_filter(filter: &[String], command: &str) -> Result<(), Failure> {
+    if filter.is_empty() {
+        Ok(())
+    } else {
+        Err(Failure::Usage(format!("`--filter` (`-F`) is not supported by `scpm {command}`")))
+    }
+}
+
+fn print_import(report: &crate::import::ImportReport) -> io::Result<()> {
+    for w in &report.warnings {
+        eprintln!("warning [{}]: {}", w.scope, w.message);
+        if let Some(help) = &w.help {
+            eprintln!("  help: {help}");
+        }
+    }
+    let mut out = io::stdout().lock();
+    let sbt_note = if report.sbt_version.is_empty() { String::new() } else { format!(" (sbt {})", report.sbt_version) };
+    let prefix = if report.dry_run { "Dry run: would import" } else { "Imported" };
+    writeln!(
+        out,
+        "{prefix} {} sbt build with {} module{}{} in {}",
+        report.kind,
+        report.modules.len(),
+        if report.modules.len() == 1 { "" } else { "s" },
+        sbt_note,
+        report.root.display()
+    )?;
+    for m in &report.modules {
+        writeln!(out, "  * {} ({}) [{}]", m.name, m.dir, m.variants.join(", "))?;
+    }
+    if !report.skipped_aggregates.is_empty() {
+        writeln!(out, "Skipped empty aggregate projects: {}", report.skipped_aggregates.join(", "))?;
+    }
+    for f in &report.created {
+        writeln!(out, "  + {f}")?;
+    }
+    for f in &report.updated {
+        writeln!(out, "  ~ {f}")?;
+    }
+    let non_builtin_plugins: Vec<_> =
+        report.plugin_mappings.iter().filter(|p| !crate::import::plugins::is_builtin_sbt_plugin(&p.plugin)).collect();
+    if !non_builtin_plugins.is_empty() {
+        writeln!(out, "\nPlugin mappings:")?;
+        for p in non_builtin_plugins {
+            writeln!(out, "  - {} ({:?}): {}", p.display_name, p.kind, p.summary)?;
+        }
+    }
+    if !report.dry_run {
+        let c = dir_flag(&report.root);
+        writeln!(out, "\nNext:\n  scpm {c}install\n  scpm {c}compile\n  scpm {c}test")?;
+    }
+    out.flush()
 }
 
 fn print_json<T: Serialize + ?Sized>(value: &T) -> io::Result<()> {

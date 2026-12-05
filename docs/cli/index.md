@@ -13,6 +13,7 @@ Usage: scpm [OPTIONS] <COMMAND>
 Commands:
   init       Start a single-module project (or with --workspace, a workspace with one app module), or add a module to the workspace around DIR. Never overwrites a file; needs no network
   convert    Convert a project to another layout
+  import     Import an existing project from another build tool
   ls         List modules and their variants
   config     Print the resolved configuration of modules or variants
   graph      Print the module graph
@@ -49,6 +50,7 @@ Options:
 |---|---|
 | [`scpm init`](/cli/init) | Start a single-module project (or with --workspace, a workspace with one app module), or add a module to the workspace around DIR. Never overwrites a file; needs no network |
 | [`scpm convert`](/cli/convert) | Convert a project to another layout |
+| [`scpm import`](/cli/import) | Import an existing project from another build tool |
 | [`scpm ls`](/cli/ls) | List modules and their variants |
 | [`scpm config`](/cli/config) | Print the resolved configuration of modules or variants |
 | [`scpm graph`](/cli/graph) | Print the module graph |
