@@ -169,7 +169,7 @@ impl Tasks {
                            "dataKind": "test-finish", "data": data}),
                 );
             }
-            Event::TaskEnd { task, status, duration_ms, message } => {
+            Event::TaskEnd { task, status, duration_ms, message, .. } => {
                 self.end(task, *status, *duration_ms, message.as_deref())
             }
             _ => {}
@@ -611,6 +611,7 @@ impl Server {
                 status,
                 duration_ms: started.elapsed().as_millis() as u64,
                 message,
+                compiled_sources: None,
             });
             Ok(status == TaskStatus::Ok)
         })?;

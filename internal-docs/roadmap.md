@@ -18,7 +18,7 @@ Kill the riskiest assumptions with throwaway code before committing to the archi
 - [x] **Lock restore.** Rust fetches locked artifacts into a coursier-layout cache, run concurrently with `cs` against the same cache. This proves the lock and `.part` files interoperate, and seeds the Phase 1 compatibility suite.
 - [x] **Worker.** A minimal Scala JVM worker embedding Zinc 2.1, compiling one module over JSON lines on stdio (internal-docs/worker-protocol.md) and streaming diagnostics.
 - [x] **Startup economics, JDK 25 AOT caching & helper verdict caching (`#41`):** Project Leyden AOT caching shipped for `resolver` and `compile-worker` (PR #79: 35–38% faster ARM64 CI shards, ~21% faster local `resolver`, ~46% faster local `compile-worker` init; CI caches AOT archives per OS/arch/JDK release hash), and pinned helper JARs cache persisted `(path, size, mtime)` SHA-256 verdicts outside `--verify`.
-- [ ] **Portable analysis.** Compile in worktree A, clone the outputs copy-on-write into worktree B, and confirm the next compile in B is incremental.
+- [x] **Portable analysis.** Compile in worktree A, clone the outputs copy-on-write into worktree B, and confirm the next compile in B is incremental.
 - [x] **Metals v2.** Hand-write an `.metals/mbt.json` for a two-module project, one Scala 2.13 and one Scala 3.8.4+, and confirm v2.0.0-RC1 gives full navigation in both. (Implemented in `scpm ide metals`; full editor-session check remains in Phase 2.)
 - [ ] **IntelliJ baseline.** Import one real project as native sbt, sbt-BSP and bleep-BSP, and write down concretely what is worse in each. That tells us whether the problem is IntelliJ's BSP client or the server, and how early we need `scpm idea` or a plugin.
 - [ ] **Talk to the bleep maintainer** about overlap and code reuse, and check the licence.
@@ -71,7 +71,7 @@ Kill the riskiest assumptions with throwaway code before committing to the archi
   - Any module (pure schema or hybrid, since `src/main/scala` is optional) declares out-of-process `generators:` in `scpm.yaml`; downstream modules simply declare `workspace:*`.
   - Stage 1: generic `run:` command or locked Maven/Coursier `tool:` (resolved in `scpm-lock.yaml` `boot:` for sha256 restore + JDK 25 Leyden AOT), Rust-owned input hashing over `inputs` globs/config/tool sha256/upstream schemas (`cache: false` and depfile escape hatches), `scpm`-owned `.scpm/gen/` directory with atomic staging/sync, module-scoped by default with opt-in per-variant scoping, and automatic generated source-root registration in `.metals/mbt.json`, `.idea`, and BSP.
   - Stage 2 (only if needed): typed out-of-process JSON-RPC provider protocol if richer generators (`smithy4s`, `twirl`) need structured config/diagnostics.
-- `scpm worktree add|prune` with copy-on-write seeding of outputs and analysis.
+- [x] **M7:** `scpm worktree add|prune` with copy-on-write seeding of outputs and analysis (`#45`).
 - Cross-building to Scala.js and Scala Native: `js` and `native` platforms, linking in the worker.
 - `scpm console [target]`: interactive Scala REPL on a variant's compile/runtime classpath. (Formatting and linting are delegated to `mise` + native `scalafmt` / external `scalafix` consuming `scpm` SemanticDB and JSON metadata.)
 - Dependency maintenance:

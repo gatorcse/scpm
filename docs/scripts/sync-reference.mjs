@@ -248,6 +248,7 @@ const CLI_PAGES = [
   { file: 'cli/ide.md', marker: 'CLI:ide', calls: [['ide'], ['ide', 'metals'], ['ide', 'idea'], ['ide', 'launch']] },
   { file: 'cli/idea.md', marker: 'CLI:idea', calls: [['idea']] },
   { file: 'cli/doctor.md', marker: 'CLI:doctor', calls: [['doctor']] },
+  { file: 'cli/worktree.md', marker: 'CLI:worktree', calls: [['worktree'], ['worktree', 'add'], ['worktree', 'prune']] },
 ]
 
 function renderCliSections(bin) {

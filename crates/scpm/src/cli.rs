@@ -217,6 +217,43 @@ pub enum Command {
     Idea(IdeaArgs),
     /// Check JDKs, Leyden AOT availability, caches, daemons, credentials, and workspace health.
     Doctor,
+    /// Manage git worktrees with copy-on-write seeding of `.scpm/out/` build outputs.
+    Worktree {
+        #[command(subcommand)]
+        action: WorktreeAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WorktreeAction {
+    /// Create a git worktree and copy-on-write seed `.scpm/out/` from the nearest sibling worktree.
+    Add {
+        /// Path where the new worktree will be created.
+        path: PathBuf,
+        /// Existing branch or commit to check out.
+        branch: Option<String>,
+        /// Create a new branch at the starting point.
+        #[arg(short = 'b', value_name = "NEW_BRANCH", conflicts_with_all = ["force_branch", "detach"])]
+        new_branch: Option<String>,
+        /// Create or reset a branch at the starting point.
+        #[arg(short = 'B', value_name = "BRANCH", conflicts_with_all = ["new_branch", "detach"])]
+        force_branch: Option<String>,
+        /// Detach HEAD in the new worktree.
+        #[arg(long, conflicts_with_all = ["new_branch", "force_branch"])]
+        detach: bool,
+        /// Do not seed `.scpm/out/` from an existing worktree.
+        #[arg(long)]
+        no_seed: bool,
+        /// Seed `.scpm/out/` from this worktree instead of auto-selecting the nearest one.
+        #[arg(long, value_name = "WORKTREE", conflicts_with = "no_seed")]
+        from: Option<PathBuf>,
+    },
+    /// Prune stale git worktrees, scpm worktree metadata, and stale daemon workspace entries.
+    Prune {
+        /// Report what would be pruned without removing anything.
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -483,6 +520,15 @@ impl From<Diagnostics> for Failure {
 impl From<filter::FilterError> for Failure {
     fn from(e: filter::FilterError) -> Self {
         Failure::Usage(e.to_string())
+    }
+}
+
+impl From<crate::worktree::WorktreeError> for Failure {
+    fn from(e: crate::worktree::WorktreeError) -> Self {
+        match e {
+            crate::worktree::WorktreeError::Usage(m) => Failure::Usage(m),
+            crate::worktree::WorktreeError::Command(m) => Failure::Command(m),
+        }
     }
 }
 
@@ -1130,6 +1176,36 @@ fn run(cli: Cli) -> Result<(), Failure> {
             }
             if report.ok { Ok(()) } else { Err(Failure::Silent) }
         }
+        Command::Worktree { action } => match action {
+            WorktreeAction::Add { path, branch, new_branch, force_branch, detach, no_seed, from } => {
+                let report = crate::worktree::add(
+                    &start,
+                    &crate::worktree::AddOptions { path, branch, new_branch, force_branch, detach, no_seed, from },
+                )?;
+                if cli.json {
+                    print_json(&report)?;
+                } else {
+                    let mut out = io::stdout().lock();
+                    out.write_all(crate::worktree::render_add(&report).as_bytes())?;
+                    out.flush()?;
+                }
+                Ok(())
+            }
+            WorktreeAction::Prune { dry_run } => {
+                let report = crate::worktree::prune(&start, crate::worktree::PruneOptions { dry_run })?;
+                for w in &report.warnings {
+                    eprintln!("warning: {w}");
+                }
+                if cli.json {
+                    print_json(&report)?;
+                } else {
+                    let mut out = io::stdout().lock();
+                    out.write_all(crate::worktree::render_prune(&report).as_bytes())?;
+                    out.flush()?;
+                }
+                Ok(())
+            }
+        },
     }
 }
 

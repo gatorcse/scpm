@@ -263,7 +263,13 @@ fn run_variant_tests(
     if let Err(e) = write_junit(&tc.ws.root, v, report, &cases, status, message.as_deref()) {
         reporter.emit(Event::Log { task: task.clone(), level: "warn".into(), message: format!("JUnit report: {e}") });
     }
-    reporter.emit(Event::TaskEnd { task, status, duration_ms: started.elapsed().as_millis() as u64, message });
+    reporter.emit(Event::TaskEnd {
+        task,
+        status,
+        duration_ms: started.elapsed().as_millis() as u64,
+        message,
+        compiled_sources: None,
+    });
     status == TaskStatus::Ok
 }
 

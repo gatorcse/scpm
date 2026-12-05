@@ -9,5 +9,5 @@ jvm = { max-threads = 4 }
 
 [profile.default]
 [[profile.default.overrides]]
-filter = 'binary(integration) & test(/^(bsp|compile|ide|install|resolver)::/)'
+filter = 'binary(integration) & test(/^(bsp|compile|ide|install|resolver|worktree)::/)'
 test-group = 'jvm'

@@ -1,6 +1,6 @@
 # Current Status & Roadmap
 
-`scpm` is an **early work in progress**. Core JVM workflows (milestones M1–M6 and M8–M9) have landed on `main`, while the remaining `v0.1.0` consolidation and Phase 2–5 work is tracked in [GitHub Milestones & Issues on `gatorcse/scpm`](https://github.com/gatorcse/scpm/milestones).
+`scpm` is an **early work in progress**. Core JVM workflows (milestones M1–M9) have landed on `main`, while the remaining `v0.1.0` consolidation and Phase 2–5 work is tracked in [GitHub Milestones & Issues on `gatorcse/scpm`](https://github.com/gatorcse/scpm/milestones).
 
 Instead of silently ignoring unimplemented config keys, `scpm` validates them against the schema and fails fast with a clear message telling you why they are gated.
 
@@ -38,6 +38,7 @@ Instead of silently ignoring unimplemented config keys, `scpm` validates them ag
 
 ### Performance, Reporting & Tooling
 - Shared Unix compile daemon (`scpm daemon ls|top|stop|logs`) with 1-hour idle shutdown and ZGC heap cap
+- Worktrees (`scpm worktree add|prune`): Copy-on-write seeding of `.scpm/out/` and portable Zinc analysis (`#45`)
 - JDK 25+ Project Leyden AOT caching for `compile-worker` and `resolver`
 - Persisted `(path, size, mtime)` SHA-256 verdict caching for pinned helper JARs (`--verify` and metadata mismatches still re-hash in full)
 - `scpm doctor` read-only environment & workspace health diagnostics (`--json` supported)
@@ -61,7 +62,6 @@ Instead of silently ignoring unimplemented config keys, `scpm` validates them ag
 ### Phase 2 — Daily Driver
 - **Dependency maintenance & MCP write tools**: `scpm add`, `scpm remove`, `scpm update`, `scpm outdated`, `scpm dedupe`, `versionScheme` conflict checks, and MCP write tools (`#44`).
 - **Declarative per-module code generators (`generators:`)**: Out-of-process `run:` / `tool:` code generation with Rust input hashing, `.scpm/gen/` outputs, and IDE integration (`#51`)—replacing the legacy `tasks:`/`pipelines:`/`generatedSources:` placeholders.
-- **Worktrees (`scpm worktree add|prune`)**: Copy-on-write seeding of `.scpm/out/` and portable Zinc analysis (`#45`).
 - **Scala.js & Scala Native**: `platforms: [js, native]` are currently rejected at load time (`#46`).
 - **Interactive REPL & sbt import**: `scpm console` (`#47`) and `scpm import sbt` (`#48`).
 - **IDE session verification (`#49`)**: Real interactive GUI verification in IntelliJ IDEA (BSP import and `.idea/`), Metals v1 over BSP, and Metals v2 editor sessions (plus Metals `--watch` in `#93`).

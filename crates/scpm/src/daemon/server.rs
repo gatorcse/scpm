@@ -22,7 +22,7 @@ use serde_json::Value;
 #[cfg(unix)]
 use crate::rpc::compile::{CancelParams, InitializeParams};
 #[cfg(unix)]
-use crate::rpc::daemon::{DaemonStatus, StopParams, StopResult};
+use crate::rpc::daemon::{DaemonStatus, PruneWorkspacesResult, StopParams, StopResult};
 #[cfg(unix)]
 use crate::rpc::envelope::{Empty, ErrorBody, ErrorResponse, Notification, ResultResponse};
 use crate::worker::WorkerError;
@@ -479,6 +479,11 @@ fn serve_client(state: Arc<State>, conn: std::os::unix::net::UnixStream) {
             }
             "shutdown" => client.send(&ResultResponse { id: cid, result: Empty {} }),
             "daemon/status" => client.send(&ResultResponse { id: cid, result: state.status() }),
+            "daemon/pruneWorkspaces" => {
+                let mut w = crate::lock(&state.workspaces);
+                let removed = prune_missing_workspaces(&mut w);
+                client.send(&ResultResponse { id: cid, result: PruneWorkspacesResult { removed } });
+            }
             "daemon/stop" => {
                 let active = state.active.load(Ordering::SeqCst);
                 client.send(&ResultResponse { id: cid, result: StopResult { active_requests: active } });
@@ -611,4 +616,58 @@ fn compile(state: Arc<State>, client: Arc<Client>, cid: u64, params: Value) {
     // Touched first: the idle timer must not see the end of a long compile as idle time.
     state.touch();
     state.active.fetch_sub(1, Ordering::SeqCst);
+}
+
+/// Retains workspace registrations unless `try_exists()` positively reports `Ok(false)`.
+/// Preserves registrations on `Ok(true)` and on transient permission or I/O errors (`Err(_)`).
+#[cfg(unix)]
+fn prune_missing_workspaces(workspaces: &mut VecDeque<String>) -> Vec<String> {
+    let mut removed = Vec::new();
+    workspaces.retain(|path| match Path::new(path).try_exists() {
+        Ok(false) => {
+            removed.push(path.clone());
+            false
+        }
+        Ok(true) | Err(_) => true,
+    });
+    removed
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_missing_workspaces_removes_only_confirmed_missing_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let existing = tmp.path().join("live-ws");
+        let missing = tmp.path().join("gone-ws");
+        fs::create_dir_all(&existing).unwrap();
+
+        let locked_parent = tmp.path().join("inaccessible-parent");
+        let inaccessible_ws = locked_parent.join("ws");
+        fs::create_dir_all(&inaccessible_ws).unwrap();
+
+        let existing_s = existing.to_string_lossy().into_owned();
+        let missing_s = missing.to_string_lossy().into_owned();
+        let inaccessible_s = inaccessible_ws.to_string_lossy().into_owned();
+
+        let mut workspaces = VecDeque::from([existing_s.clone(), missing_s.clone(), inaccessible_s.clone()]);
+
+        let non_root = unsafe { libc::geteuid() } != 0;
+        if non_root {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&locked_parent, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+
+        let removed = prune_missing_workspaces(&mut workspaces);
+
+        if non_root {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&locked_parent, fs::Permissions::from_mode(0o700));
+        }
+
+        assert_eq!(removed, vec![missing_s]);
+        assert_eq!(workspaces, VecDeque::from([existing_s, inaccessible_s]));
+    }
 }

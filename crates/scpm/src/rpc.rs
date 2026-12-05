@@ -406,6 +406,13 @@ pub mod daemon {
 
     #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
+    pub struct PruneWorkspacesResult {
+        #[serde(default)]
+        pub removed: Vec<String>,
+    }
+
+    #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
     pub struct DaemonStatus {
         pub key: String,
         pub state: String,
@@ -825,6 +832,11 @@ mod tests {
 
         let stop_res: daemon::StopResult = serde_json::from_str(r#"{"activeRequests":3}"#).unwrap();
         assert_eq!(stop_res.active_requests, 3);
+
+        let prune_res = daemon::PruneWorkspacesResult { removed: vec!["/ws/gone".into()] };
+        let prune_wire = serde_json::to_value(&prune_res).unwrap();
+        assert_eq!(prune_wire, json!({"removed": ["/ws/gone"]}));
+        assert_eq!(serde_json::from_value::<daemon::PruneWorkspacesResult>(prune_wire).unwrap(), prune_res);
     }
 
     #[test]

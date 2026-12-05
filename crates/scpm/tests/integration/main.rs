@@ -9,3 +9,4 @@ mod resolver;
 mod shared_daemon;
 mod support;
 mod test_cache;
+mod worktree;

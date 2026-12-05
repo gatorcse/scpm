@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::rpc::daemon::DaemonStatus;
 #[cfg(unix)]
-use crate::rpc::daemon::{StopParams, StopResult};
+use crate::rpc::daemon::{PruneWorkspacesResult, StopParams, StopResult};
 #[cfg(unix)]
 use crate::rpc::envelope::Empty;
 #[cfg(unix)]
@@ -360,4 +360,126 @@ pub fn stop_all(force: bool, notify: impl Fn(&str)) -> (usize, Vec<String>) {
 #[cfg(not(unix))]
 pub fn stop_all(_: bool, _: impl Fn(&str)) -> (usize, Vec<String>) {
     (0, Vec::new())
+}
+
+/// Outcome of pruning stale workspace registrations across running daemons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PruneWorkspacesReport {
+    pub removed: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// Removes missing workspace paths from running daemons' MRU lists (or inspects them without
+/// mutating when `dry_run` is true). Never creates a missing daemon directory.
+#[cfg(unix)]
+pub fn prune_workspaces(dry_run: bool) -> PruneWorkspacesReport {
+    let Some(dir) = existing_dir() else { return PruneWorkspacesReport::default() };
+    prune_workspaces_in(&dir, dry_run)
+}
+
+#[cfg(unix)]
+fn prune_workspaces_in(dir: &Path, dry_run: bool) -> PruneWorkspacesReport {
+    let mut removed = Vec::new();
+    let mut warnings = Vec::new();
+    for entry in list_in(dir, false) {
+        if dry_run {
+            for ws in entry.workspaces.into_iter().flatten() {
+                if matches!(Path::new(&ws).try_exists(), Ok(false)) {
+                    removed.push(ws);
+                }
+            }
+        } else if entry.state == "running" {
+            let p = Paths::new(dir, &entry.key);
+            match request_typed::<_, PruneWorkspacesResult>(&p.sock, "daemon/pruneWorkspaces", &Empty {}) {
+                Ok(res) => removed.extend(res.removed),
+                Err(WorkerError::Remote { code, .. }) if code == "unknown_method" => {
+                    warnings.push(format!(
+                        "daemon {} does not support workspace pruning; run `scpm daemon stop` to restart it",
+                        entry.key
+                    ));
+                }
+                Err(e) => {
+                    warnings.push(format!("could not prune workspaces on daemon {}: {e}", entry.key));
+                }
+            }
+        }
+    }
+    removed.sort();
+    PruneWorkspacesReport { removed, warnings }
+}
+
+#[cfg(not(unix))]
+pub fn prune_workspaces(_: bool) -> PruneWorkspacesReport {
+    PruneWorkspacesReport::default()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn prune_workspaces_preserves_duplicates_across_daemons_and_warns_on_unknown_method() {
+        let dir = tempfile::Builder::new().prefix("scpm-dc-").tempdir_in("/tmp").unwrap();
+        let gone = dir.path().join("missing-ws").to_string_lossy().into_owned();
+
+        let spawn_mock = |key: &'static str, unsupported: bool, gone_path: String| {
+            let sock = dir.path().join(format!("{key}.sock"));
+            let listener = UnixListener::bind(&sock).unwrap();
+            std::thread::spawn(move || {
+                for stream in listener.incoming().take(2).flatten() {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut out = stream;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                            break;
+                        }
+                        let req: Value = serde_json::from_str(&line).unwrap();
+                        let id = req["id"].as_u64().unwrap();
+                        let method = req["method"].as_str().unwrap();
+                        let resp = match method {
+                            "daemon/status" => serde_json::json!({
+                                "id": id,
+                                "result": {
+                                    "key": key,
+                                    "state": "running",
+                                    "workspaces": [gone_path]
+                                }
+                            }),
+                            "daemon/pruneWorkspaces" if unsupported => serde_json::json!({
+                                "id": id,
+                                "error": { "code": "unknown_method", "message": "unknown method" }
+                            }),
+                            "daemon/pruneWorkspaces" => serde_json::json!({
+                                "id": id,
+                                "result": { "removed": [gone_path] }
+                            }),
+                            "shutdown" => {
+                                let _ = writeln!(out, "{}", serde_json::json!({"id": id, "result": {}}));
+                                break;
+                            }
+                            _ => unreachable!("unexpected method {method}"),
+                        };
+                        let _ = writeln!(out, "{resp}");
+                    }
+                }
+            })
+        };
+
+        let h1 = spawn_mock("0000000000000001", false, gone.clone());
+        let h2 = spawn_mock("0000000000000002", false, gone.clone());
+        let h3 = spawn_mock("0000000000000003", true, gone.clone());
+
+        let report = prune_workspaces_in(dir.path(), false);
+        h1.join().unwrap();
+        h2.join().unwrap();
+        h3.join().unwrap();
+
+        assert_eq!(report.removed, vec![gone.clone(), gone]);
+        assert_eq!(report.warnings.len(), 1);
+        assert!(report.warnings[0].contains("0000000000000003"), "{:?}", report.warnings);
+        assert!(report.warnings[0].contains("scpm daemon stop"), "{:?}", report.warnings);
+    }
 }

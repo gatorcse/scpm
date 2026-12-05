@@ -45,6 +45,7 @@ pub mod version;
 pub mod why;
 pub mod worker;
 pub mod workspace;
+pub mod worktree;
 pub mod yaml_blocks;
 
 /// Locks a mutex, recovering its guard if a panicking thread poisoned it.

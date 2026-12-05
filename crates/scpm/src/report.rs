@@ -114,6 +114,9 @@ pub enum Event {
         duration_ms: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         message: Option<String>,
+        /// Number of source files Zinc compiled (present when the compile worker ran or skipped a compile).
+        #[serde(rename = "compiledSources", default, skip_serializing_if = "Option::is_none")]
+        compiled_sources: Option<u64>,
     },
     #[serde(rename = "diagnostic")]
     Diagnostic(Diagnostic),
@@ -201,6 +204,7 @@ struct State {
     diagnostics: Vec<Diagnostic>,
     tests: Vec<TestCase>,
     tasks: Vec<(String, TaskStatus, u64, Option<String>)>,
+    compiled_sources: std::collections::HashMap<String, u64>,
 }
 
 impl Reporter {
@@ -271,7 +275,7 @@ impl Reporter {
                     }
                 }
             }
-            Event::TaskEnd { task, status, duration_ms, message } => {
+            Event::TaskEnd { task, status, duration_ms, message, compiled_sources } => {
                 if let Some(dropped) = state.dropped.remove(task) {
                     eprintln!("  … {dropped} earlier lines of {task} output omitted (see .scpm/runs/latest.ndjson)");
                 }
@@ -299,6 +303,9 @@ impl Reporter {
                     eprintln!("{line}");
                 }
                 state.tasks.push((task.clone(), *status, *duration_ms, message.clone()));
+                if let Some(n) = compiled_sources {
+                    state.compiled_sources.insert(task.clone(), *n);
+                }
             }
             _ => {}
         }
@@ -436,6 +443,9 @@ fn summary_doc(state: &State, command: &str, ok: bool, duration_ms: u64, error: 
             let mut t = serde_json::json!({"task": task, "status": status, "durationMs": ms});
             if let Some(m) = message {
                 t["message"] = m.clone().into();
+            }
+            if let Some(n) = state.compiled_sources.get(task) {
+                t["compiledSources"] = (*n).into();
             }
             t
         })
@@ -852,10 +862,28 @@ mod tests {
 
     #[test]
     fn events_round_trip() {
-        let e =
-            Event::TaskEnd { task: "a#compile".into(), status: TaskStatus::UpToDate, duration_ms: 3, message: None };
+        let e = Event::TaskEnd {
+            task: "a#compile".into(),
+            status: TaskStatus::UpToDate,
+            duration_ms: 3,
+            message: None,
+            compiled_sources: None,
+        };
         let s = serde_json::to_string(&e).unwrap();
         assert_eq!(s, r#"{"t":"task.end","task":"a#compile","status":"upToDate","durationMs":3}"#);
+
+        let e_compiled = Event::TaskEnd {
+            task: "a#compile".into(),
+            status: TaskStatus::Ok,
+            duration_ms: 12,
+            message: None,
+            compiled_sources: Some(2),
+        };
+        let s_compiled = serde_json::to_string(&e_compiled).unwrap();
+        assert_eq!(
+            s_compiled,
+            r#"{"t":"task.end","task":"a#compile","status":"ok","durationMs":12,"compiledSources":2}"#
+        );
     }
 
     #[test]
